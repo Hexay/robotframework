@@ -28,6 +28,19 @@ class TestResourceFile(unittest.TestCase):
         self.should_find("XZZ", "x${y}z")
         self.should_find("XYZ", "${x:x}yz", "x${y}z")
 
+    def test_find_same_name_again(self):
+        for name, *matches in [("xyz", "${x:x}yz", "x${y}z"), ("non-existing",)]:
+            self.find(name).append("Modifying result does not affect later calls")
+            self.should_find(name, *matches)
+
+    def test_embedded_match_cache_is_bounded(self):
+        self.find("xyz")
+        cache = self.resource.keyword_finder.cache
+        cache.max_embedded_matches = 2
+        for name in "x1z", "x2z", "x3z", "x1z":
+            self.should_find(name, "x${y}z")
+            assert_equal(len(cache.embedded_matches) <= 2, True)
+
     def test_find_with_count(self):
         assert_equal(self.find("A", 1).name, "A")
         assert_equal(len(self.find("B", 0)), 0)
@@ -88,6 +101,12 @@ class TestCacheInvalidation(unittest.TestCase):
     def test_append(self):
         self.keywords.append(self.b)
         self.exists("B")
+
+    def test_append_with_embedded_args(self):
+        for name in "x${y}z", "${x}yz":
+            self.keywords.create(name=name)
+            kws = self.resource.find_keywords("xyz")
+            assert_equal(kws[-1].name, name)
 
     def test_extend(self):
         self.keywords.extend([self.b])
